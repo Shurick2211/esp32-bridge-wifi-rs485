@@ -2,6 +2,7 @@ import _thread
 import time
 from wifi_conneciotn import connect_wifi, wifi_scan, available_wifi
 from ble_uart import ESP32BLEUART
+from led_control import LEDController
 
 TZ_OFFSET = 2 * 3600
 
@@ -14,6 +15,7 @@ def get_current_time():
     return f"Getting time error: {str(e)}"
 
 ble = None
+led_controller = LEDController()
 
 def wifi_connect_thread(ssid, password):
     """Background thread to connect to Wi-Fi without blocking BLE."""
@@ -42,6 +44,11 @@ def on_ble_message(message):
         else:
             ble.send("Format error. Use: connect <ssid> [password]\r\n")
             
+    elif message.lower() == "led":
+        is_on = led_controller.toggle()
+        state_str = "ON" if is_on else "OFF"
+        ble.send(f"LED is now {state_str}\r\n")
+            
     elif message.lower() == "scan":
         ble.send("Scanning for Wi-Fi networks...\r\n")
         try:
@@ -63,6 +70,15 @@ def on_ble_message(message):
         
     elif message.lower() == "hello":
         ble.send("Hello from ESP32-C3!\r\n")
+        
+    elif message.lower() == "help":
+        ble.send("Available commands:\r\n")
+        ble.send(" - help: Show this help message\r\n")
+        ble.send(" - hello: Say hello\r\n")
+        ble.send(" - led: Toggle the onboard LED (ON/OFF)\r\n")
+        ble.send(" - scan: Scan for available Wi-Fi networks\r\n")
+        ble.send(" - connect <ssid> [password]: Connect to Wi-Fi\r\n")
+        ble.send(" - time: Show current system time\r\n")
         
     else:
         ble.send(f"Echo: {message}\r\n")
