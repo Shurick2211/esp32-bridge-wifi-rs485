@@ -15,7 +15,33 @@ def get_current_time():
     return f"Getting time error: {str(e)}"
 
 ble = None
+bridge_started = False
 led_controller = LEDController()
+
+def start_modbus_bridge():
+    global bridge_started
+    if bridge_started:
+        return
+    try:
+        from modbus_bridge import ModbusBridge
+        bridge = ModbusBridge(tx_pin=7, rx_pin=6, dir_pin=10)
+        _thread.start_new_thread(bridge.start_server, ())
+        print("Modbus TCP to RTU Bridge started in background!")
+        bridge_started = True
+    except Exception as e:
+        print("Failed to start Modbus Bridge:", e)
+
+def initial_wifi_connect():
+    try:
+        wlan = connect_wifi()
+        if wlan and wlan.isconnected():
+            print("Wifi connected!")
+            print(available_wifi())
+            start_modbus_bridge()
+        else:
+            print("Wifi connection skipped or failed.")
+    except Exception as e:
+        print("Initial wifi connection error:", e)
 
 def wifi_connect_thread(ssid, password):
     """Background thread to connect to Wi-Fi without blocking BLE."""
@@ -23,6 +49,7 @@ def wifi_connect_thread(ssid, password):
         wlan = connect_wifi(ssid, password)
         if wlan and wlan.isconnected():
             ble.send(f"Connected to {ssid}! IP: {wlan.ifconfig()[0]}\r\n")
+            start_modbus_bridge()
         else:
             ble.send(f"Failed to connect to {ssid}\r\n")
     except Exception as e:
@@ -91,13 +118,8 @@ def start():
     ble.on_received(on_ble_message)
     ble.on_connect(lambda conn: ble.send("Welcome to ESP32-C3-Mini BLE Server!\r\n"))
 
-    # Initial connection attempt with default credentials
-    wlan = connect_wifi()
-    if wlan:
-      print("Wifi connected!")
-      print(available_wifi())
-    else:
-      print("Wifi connection skipped or failed.")
+    # Initial connection attempt with default credentials in a background thread
+    _thread.start_new_thread(initial_wifi_connect, ())
 
     print("BLE server is running. Connect your phone!")
     while True:
